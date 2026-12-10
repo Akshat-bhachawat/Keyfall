@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyfall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root {
+  --ink: #0f131a; --panel: #171c26; --panel-2: #1f2634; --line: #2a3447;
+  --text: #e9edf3; --muted: #9aa6b8; --accent: #ffb454; --accent-ink: #2a1a00;
+  --perfect: #7bd389; --great: #6c9bf2; --good: #e9d758; --miss: #ef6f6c;
+  --rh: #6c9bf2; --lh: #f2a65a;
+  --font-display: 'Space Grotesk', system-ui, sans-serif; --font-body: 'Inter', system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--ink); color: var(--text); font: 15px/1.5 var(--font-body); padding: 20px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { font: 700 30px/1.1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+.sub { margin: 4px 0 0; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.fg { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fg > span { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+select, input[type=number], textarea { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; max-width: 100%; }
+input[type=range] { accent-color: var(--accent); width: 150px; }
+input[type=number] { width: 90px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.check { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; cursor: pointer; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.spacer { flex: 1 1 0; min-width: 0; }
+.btn { font: 600 14px var(--font-body); border-radius: 8px; padding: 9px 16px; cursor: pointer; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.on { border-color: var(--perfect); color: var(--perfect); }
+.stage { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+canvas { display: block; width: 100%; touch-action: none; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(15,19,26,.92); padding: 16px; }
+.overlay[hidden] { display: none; }
+.result { width: 100%; max-width: 380px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.grade { font: 700 84px/1 var(--font-display); }
+.acc { font: 600 20px var(--font-display); }
+.badge { font-size: 12px; color: var(--muted); }
+.rgrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px 20px; margin: 4px 0; font-size: 13px; text-align: left; }
+.rgrid div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.rgrid dt { color: var(--muted); } .rgrid dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tip { margin: 0; font-size: 13px; color: var(--muted); }
+.row { display: flex; gap: 10px; justify-content: center; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px,1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.stat span { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.stat b { font: 600 22px var(--font-display); font-variant-numeric: tabular-nums; }
+.status { margin: 0; color: var(--muted); min-height: 3em; }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+summary { cursor: pointer; font-weight: 600; }
+.editor { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.editor textarea { width: 100%; min-height: 220px; resize: vertical; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.editor p { margin: 0; font-size: 13px; color: var(--muted); }
+.editor code { color: var(--text); }
+.err { color: var(--miss); }
+.warn { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 8px 12px; background: var(--panel); color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Keyfall</h1>
+    <p class="sub">Falling notes for your piano. Bar length is how long to hold the key. Play with a MIDI keyboard, the microphone, or the computer keys.</p>
+  </header>
+
+  <div class="bar">
+    <label class="fg"><span>Song</span><select id="song"></select></label>
+    <label class="fg"><span>Tempo</span>
+      <select id="speed"><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option></select>
+    </label>
+    <label class="check"><input type="checkbox" id="wait"> Wait for me</label>
+    <div class="spacer"></div>
+    <button class="btn" id="listen" type="button">Listen</button>
+    <button class="btn primary" id="play" type="button">Play</button>
+  </div>
+
+  <div class="bar">
+    <button class="btn" id="midi" type="button">Connect MIDI keyboard</button>
+    <button class="btn" id="mic" type="button">Use microphone</button>
+    <label class="check"><input type="checkbox" id="sound" checked> Play sound from this page</label>
+    <label class="fg" id="micCtl" hidden><span>Mic sensitivity</span><input type="range" id="sens" min="6" max="30" value="12"></label>
+    <label class="fg" id="micCtl2" hidden><span>Mic delay (ms)</span><input type="number" id="delay" min="0" max="500" value="140"></label>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Falling notes and piano keyboard"></canvas>
+    <div class="overlay" id="overlay" hidden><div class="result" id="result"></div></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span>Accuracy</span><b id="sAcc">--</b></div>
+    <div class="stat"><span>Combo</span><b id="sCombo">0</b></div>
+    <div class="stat"><span>Notes</span><b id="sNotes">0 / 0</b></div>
+    <div class="stat"><span>Best</span><b id="sBest">--</b></div>
+  </div>
+
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="warn" id="songWarn" hidden></div>
+
+  <details id="editorBox">
+    <summary>Edit or add a song</summary>
+    <div class="editor">
+      <p>Write notes as names with octave: <code>E4</code>, <code>F#4</code>, <code>Bb3</code> (middle C is <code>C4</code>). Add a length in beats after a colon: <code>E4:2</code>, <code>G#3:1/3</code>. Play notes together with <code>+</code>: <code>C#2+C#3:4</code>. Rest: <code>R:1</code>. Repeat a group: <code>(G#3:1/3 C#4:1/3 E4:1/3)*4</code>. Start a second hand or voice with a line of <code>---</code>. Spaces, new lines and <code>|</code> are ignored. The first track is drawn blue, the second orange.</p>
+      <div class="bar">
+        <label class="fg"><span>Beats per minute</span><input type="number" id="bpm" min="20" max="240" value="54"></label>
+        <label class="fg"><span>Beats per bar</span><input type="number" id="bpb" min="1" max="12" value="4"></label>
+      </div>
+      <textarea id="text" spellcheck="false" aria-label="Song notes"></textarea>
+      <p class="err" id="err" role="alert"></p>
+      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="apply" type="button">Use this song</button><button class="btn" id="reset" type="button">Restore built-in</button></div>
+    </div>
+  </details>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CK = [['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';']];
+  var BASE = { perfect: 0.07, great: 0.12, good: 0.18 };
+  var PS = { perfect: 1, great: 0.85, good: 0.6 };
+  var GATE = 0.9, LOOK = 3.0, KH = 96;
+  var SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  var BLACK = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 };
+  var isBlack = function (m) { return !!BLACK[((m % 12) + 12) % 12]; };
+  var nameOf = function (m) { return NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
+  var freqOf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+
+  /* ---------- songs ---------- */
+  var SONGS = [
+    { id: 'moon', title: 'Moonlight Sonata, opening (Beethoven)', bpm: 54, bpb: 4,
+      warn: 'This is a draft of bars 1 to 4 only. The pitches after bar 1 were written from memory and are not checked against the printed score. Press Listen and compare by ear, then fix any chord in the editor below. The score is in the public domain (IMSLP, Piano Sonata No. 14, Op. 27 No. 2).',
+      text:
+        '(G#3:1/3 C#4:1/3 E4:1/3)*8\n' +
+        '(A3:1/3 C#4:1/3 E4:1/3)*2 (A3:1/3 D4:1/3 F#4:1/3)*2\n' +
+        '(A3:1/3 C#4:1/3 F#4:1/3)*2 (G#3:1/3 B#3:1/3 D#4:1/3)*2\n' +
+        '---\n' +
+        'C#2+C#3:4  B1+B2:4  A1+A2:4  F#1+F#2:2  G#1+G#2:2' },
+    { id: 'ode', title: 'Ode to Joy (Beethoven)', bpm: 96, bpb: 4, warn: '',
+      text:
+        'E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4:1.5 D4:.5 D4:2 | ' +
+        'E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:.5 C4:2 | ' +
+        'D4 D4 E4 C4 | D4 E4:.5 F4:.5 E4 C4 | D4 E4:.5 F4:.5 E4 D4 | C4 D4 G3:2 | ' +
+        'E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:.5 C4:2' }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {};
+  ['song','speed','wait','play','listen','midi','mic','sound','sens','delay','micCtl','micCtl2','cv','stage','overlay','result','status','sAcc','sCombo','sNotes','sBest','bpm','bpb','text','apply','reset','err','editorBox','songWarn'].forEach(function (k) { el[k] = $(k); });
+  var ctx = el.cv.getContext('2d');
+  var FONT = "Inter, system-ui, sans-serif";
+  var cs = getComputedStyle(document.documentElement);
+  var T = {};
+  ['ink','panel','panel-2','line','text','muted','accent','perfect','great','good','miss','rh','lh'].forEach(function (k) { T[k] = cs.getPropertyValue('--' + k).trim(); });
+
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  var overrides = {};
+  try { overrides = JSON.parse(store.get('keyfall2:songs') || '{}') || {}; } catch (e) { overrides = {}; }
+  var custom = null;
+  try { custom = JSON.parse(store.get('keyfall2:custom') || 'null'); } catch (e) { custom = null; }
+
+  var S = {
+    mode: 'idle', t: -3, lastNow: 0, lanes: [], laneBy: {}, notes: [], keys: [], keyBy: {}, down: {}, src: {}, keyMap: {}, pops: [],
+    def: null, spb: 0.6, bpb: 4, lastEnd: 0, wait: false, waiting: false, strays: 0, combo: 0, maxCombo: 0, judged: 0, sum: 0, endTimer: 0,
+    W: 800, H: 520, hitY: 424, pps: 140, lo: 60, hi: 72, micOn: false, ptr: {}
+  };
+
+  /* ---------- parsing ---------- */
+  function expand(s) {
+    var re = /\(([^()]*)\)\*(\d+)/, m, guard = 0;
+    while ((m = re.exec(s)) && guard++ < 500) {
+      (function (full, body, n) {
+        var rep = ''; for (var i = 0; i < n; i++) rep += ' ' + body + ' ';
+        s = s.replace(full, function () { return rep; });
+      })(m[0], m[1], parseInt(m[2], 10));
+    }
+    return s;
+  }
+  function parseDur(s) {
+    var m = /^(\d*\.?\d+)(?:\/(\d+))?$/.exec(s);
+    if (!m) return NaN;
+    var v = parseFloat(m[1]);
+    return m[2] ? v / parseInt(m[2], 10) : v;
+  }
+  function parseSong(text) {
+    var tracks = String(text).split(/^\s*-{3,}\s*$/m), out = [], ti, k, i;
+    for (ti = 0; ti < tracks.length; ti++) {
+      var toks = expand(tracks[ti]).replace(/\|/g, ' ').split(/[\s,]+/).filter(Boolean), beat = 0;
+      for (k = 0; k < toks.length; k++) {
+        var tk = toks[k], c = tk.indexOf(':'), body = c < 0 ? tk : tk.slice(0, c), ds = c < 0 ? '1' : tk.slice(c + 1);
+        var dur = parseDur(ds);
+        if (!(dur > 0)) return { error: 'Cannot read the length in "' + tk + '". Use a number of beats such as 2, 0.5 or 1/3.' };
+        if (/^R$/i.test(body)) { beat += dur; continue; }
+        var parts = body.split('+');
+        for (i = 0; i < parts.length; i++) {
+          var m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(parts[i]);
+          if (!m) return { error: 'Cannot read "' + parts[i] + '" in "' + tk + '". Use names like E4, F#4 or Bb3, and + to join notes played together.' };
+          var semi = SEMI[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+          out.push({ midi: 12 * (parseInt(m[3], 10) + 1) + semi, beat: beat, dur: dur, track: Math.min(ti, 1) });
+        }
+        beat += dur;
+      }
+    }
+    if (!out.length) return { error: 'Add at least one note.' };
+    if (out.length > 1500) return { error: 'That is ' + out.length + ' notes. The limit is 1500.' };
+    out.sort(function (a, b) { return a.beat - b.beat || a.midi - b.midi; });
+    return { notes: out };
+  }
+
+  function defs() { return SONGS.concat(custom ? [custom] : []); }
+  function liveDef(d) {
+    var o = overrides[d.id];
+    return o ? { id: d.id, title: d.title, bpm: o.bpm, bpb: o.bpb, text: o.text, warn: d.warn } : d;
+  }
+  function currentDef() {
+    var a = defs();
+    for (var i = 0; i < a.length; i++) if (a[i].id === el.song.value) return liveDef(a[i]);
+    return liveDef(a[0]);
+  }
+  function refreshSelect(sel) {
+    el.song.innerHTML = '';
+    defs().forEach(function (d) { var o = document.createElement('option'); o.value = d.id; o.textContent = d.title; el.song.appendChild(o); });
+    if (sel) el.song.value = sel;
+  }
+
+  /* ---------- audio out ---------- */
+  var ac = null, voices = {};
+  function ensureAudio() {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
+    if (ac && ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
+  }
+  function toneOn(id, midi) {
+    if (!ac) return;
+    toneOff(id);
+    var now = ac.currentTime, f = freqOf(midi), g = ac.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.26, now + 0.01);
+    g.gain.setTargetAtTime(0.09, now + 0.01, 0.6);
+    g.connect(ac.destination);
+    var o1 = ac.createOscillator(); o1.type = 'triangle'; o1.frequency.value = f;
+    var o2 = ac.createOscillator(); o2.type = 'sine'; o2.frequency.value = f * 2;
+    var g2 = ac.createGain(); g2.gain.value = 0.22;
+    o1.connect(g); o2.connect(g2); g2.connect(g);
+    o1.start(now); o2.start(now);
+    voices[id] = { g: g, o: [o1, o2] };
+  }
+  function toneOff(id) {
+    var v = voices[id]; if (!v || !ac) return;
+    var now = ac.currentTime;
+    try { v.g.gain.cancelScheduledValues(now); v.g.gain.setValueAtTime(v.g.gain.value, now); v.g.gain.linearRampToValueAtTime(0, now + 0.15); v.o.forEach(function (o) { o.stop(now + 0.2); }); } catch (e) {}
+    delete voices[id];
+  }
+  function allTonesOff() { Object.keys(voices).forEach(toneOff); }
+  function soundOn() { return el.sound.checked && !S.micOn; }
+
+  /* ---------- status / stats ---------- */
+  function setStatus(t) { el.status.textContent = t; }
+  function idleHint() {
+    var h = 'Press Play. Hit each note as its bar reaches the amber line and hold it for the length of the bar. Start with Wait for me on, then turn it off for a graded run. Esc stops.';
+    if (S.lanes.length && S.lanes.length <= 10) h += ' Computer keys: ' + S.lanes.map(function (l) { return l.label + '=' + l.name; }).join(', ') + '.';
+    else h += ' This song has too many pitches for the computer keys: use a MIDI keyboard, the microphone, or click the on-screen keys.';
+    setStatus(h);
+  }
+  function bestKey() { return 'keyfall2:best:' + S.def.id + '@' + el.speed.value; }
+  function readBest() { var v = store.get(bestKey()); return v === null ? null : parseFloat(v); }
+  function updateStats() {
+    el.sAcc.textContent = S.judged ? (S.sum / S.judged * 100).toFixed(0) + '%' : '--';
+    el.sCombo.textContent = String(S.combo);
+    el.sNotes.textContent = S.judged + ' / ' + S.notes.length;
+    var b = readBest();
+    el.sBest.textContent = (b === null || isNaN(b)) ? '--' : b.toFixed(0) + '%';
+  }
+  function setButtons() {
+    var active = S.mode === 'play' || S.mode === 'demo';
+    el.play.textContent = S.mode === 'play' ? 'Stop' : 'Play';
+    el.listen.textContent = S.mode === 'demo' ? 'Stop' : 'Listen';
+    el.play.disabled = S.mode === 'demo';
+    el.listen.disabled = S.mode === 'play';
+    el.song.disabled = active; el.speed.disabled = active; el.wait.disabled = active;
+  }
+
+  /* ---------- load a song ---------- */
+  function loadSong() {
+    stop(true);
+    var def = currentDef(); S.def = def;
+    el.songWarn.hidden = !def.warn; el.songWarn.textContent = def.warn || '';
+    el.text.value = def.text.replace(/ \| /g, '\n'); el.bpm.value = def.bpm; el.bpb.value = def.bpb || 4;
+    var p = parseSong(def.text);
+    if (p.error) { setStatus(p.error); S.notes = []; S.lanes = []; return; }
+    var speed = parseFloat(el.speed.value) || 1;
+    S.spb = 60 / (def.bpm * speed); S.bpb = def.bpb || 4;
+    S.notes = p.notes.map(function (n) {
+      var st = n.beat * S.spb;
+      return { midi: n.midi, name: nameOf(n.midi), track: n.track, start: st, end: st + n.dur * S.spb * GATE, state: 'pending' };
+    });
+    S.lastEnd = Math.max.apply(null, S.notes.map(function (n) { return n.end; }));
+    var seen = {}, mids = [];
+    S.notes.forEach(function (n) { if (seen[n.midi] === undefined) { seen[n.midi] = n.track; mids.push(n.midi); } });
+    mids.sort(function (a, b) { return a - b; });
+    S.lanes = mids.map(function (m) { return { midi: m, name: nameOf(m), color: seen[m] === 0 ? T.rh : T.lh, f0: freqOf(m), key: null, label: '', mic: { h: [], on: false, offN: 0, last: 0 } }; });
+    S.laneBy = {}; S.keyMap = {};
+    S.lanes.forEach(function (l, i) {
+      S.laneBy[l.midi] = l;
+      if (mids.length <= CK.length) { l.key = CK[i][0]; l.label = CK[i][1]; S.keyMap[l.key] = l.midi; }
+    });
+    S.lo = mids[0]; while (isBlack(S.lo)) S.lo--;
+    S.hi = mids[mids.length - 1]; while (isBlack(S.hi)) S.hi++;
+    S.down = {}; S.src = {};
+    layoutKeys(); resetRun(); S.t = -3; updateStats(); idleHint();
+  }
+  function resetRun() {
+    S.notes.forEach(function (n) { n.state = 'pending'; delete n.rating; delete n.off; delete n.hold; delete n.pressT; delete n.mic; });
+    S.pops = []; S.strays = 0; S.combo = 0; S.maxCombo = 0; S.judged = 0; S.sum = 0; S.endTimer = 0; S.waiting = false;
+  }
+
+  /* ---------- geometry ---------- */
+  function fit() {
+    var W = el.stage.clientWidth || 800;
+    var H = Math.round(Math.max(420, Math.min(620, window.innerHeight * 0.66)));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    el.cv.width = Math.round(W * dpr); el.cv.height = Math.round(H * dpr); el.cv.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    S.W = W; S.H = H; S.hitY = H - KH; S.pps = S.hitY / LOOK;
+    layoutKeys();
+  }
+  function layoutKeys() {
+    S.keys = []; S.keyBy = {};
+    var whites = 0, m;
+    for (m = S.lo; m <= S.hi; m++) if (!isBlack(m)) whites++;
+    if (!whites) return;
+    var ww = S.W / whites, bw = ww * 0.62, wi = 0;
+    for (m = S.lo; m <= S.hi; m++) {
+      var k;
+      if (!isBlack(m)) { k = { midi: m, black: false, x: wi * ww, w: ww }; wi++; }
+      else k = { midi: m, black: true, x: wi * ww - bw / 2, w: bw };
+      S.keys.push(k); S.keyBy[m] = k;
+    }
+  }
+
+  /* ---------- game flow ---------- */
+  function scale() { return S.micOn ? 1.8 : 1; }
+  function curT() {
+    if (S.mode === 'play' && !S.waiting) return S.t + Math.min(0.05, (performance.now() - S.lastNow) / 1000);
+    return S.t;
+  }
+  function start(mode) {
+    ensureAudio();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    stop(true); resetRun();
+    S.wait = el.wait.checked; S.mode = mode; S.t = mode === 'play' ? -3 : -1.5; S.lastNow = performance.now();
+    el.overlay.hidden = true; setButtons(); updateStats();
+    setStatus(mode === 'play'
+      ? (S.wait ? 'Wait mode: the song pauses until you play each note.' : 'Graded run. Press each key as its bar reaches the amber line and hold it until the bar ends.')
+      : 'Listening. Watch how long each bar is.');
+  }
+  function releaseAll() {
+    Object.keys(S.down).forEach(function (m) { S.down[m] = false; });
+    S.src = {}; allTonesOff();
+  }
+  function stop(silent) {
+    var was = S.mode; S.mode = 'idle'; S.waiting = false;
+    releaseAll();
+    if (was === 'play' || was === 'demo' || was === 'done') { resetRun(); S.t = -3; updateStats(); }
+    el.overlay.hidden = true; setButtons();
+    if (!silent) idleHint();
+  }
+  function settle(n) { S.judged++; if (n.rating) S.sum += PS[n.rating] * 0.6 + n.hold * 0.4; updateStats(); }
+  function pop(m, text, color) { S.pops.push({ midi: m, text: text, color: color, born: performance.now() }); }
+
+  function press(m, o) {
+    o = o || {}; var src = o.src || 'key';
+    if (S.down[m]) return;
+    S.down[m] = true; S.src[m] = src;
+    ensureAudio();
+    if (src !== 'mic' && soundOn()) toneOn('n' + m, m);
+    if (S.mode !== 'play') return;
+    var t = o.t !== undefined ? o.t : curT(), k = src === 'mic' ? 1.8 : 1, best = null, bd = 1e9, i, n, d, ok;
+    for (i = 0; i < S.notes.length; i++) {
+      n = S.notes[i];
+      if (!S.wait && n.start > t + BASE.good * k + 0.01) break;
+      if (n.midi !== m || n.state !== 'pending') continue;
+      d = Math.abs(n.start - t);
+      ok = S.wait ? (n.start - t <= BASE.good * k) : (d <= BASE.good * k);
+      if (ok && d < bd) { best = n; bd = d; }
+      if (S.wait && ok) break;
+    }
+    if (best) {
+      var off = t - best.start, r;
+      if (S.wait) r = 'perfect'; else r = bd <= BASE.perfect * k ? 'perfect' : (bd <= BASE.great * k ? 'great' : 'good');
+      best.state = 'holding'; best.pressT = t; best.rating = r; best.off = S.wait ? null : off; best.mic = (src === 'mic');
+      S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
+      pop(m, (r === 'perfect' ? 'Perfect' : r === 'great' ? 'Great' : 'Good') + (r !== 'perfect' && !S.wait ? (off > 0 ? ' · late' : ' · early') : ''), T[r]);
+    } else if (src !== 'mic') {
+      S.strays++; S.combo = 0; pop(m, S.laneBy[m] ? 'Too early or late' : 'Not in song', T.miss);
+    }
+    updateStats();
+  }
+  function release(m, src) {
+    if (!S.down[m]) return;
+    if (src && S.src[m] && S.src[m] !== src) return;
+    S.down[m] = false; delete S.src[m]; toneOff('n' + m);
+    if (S.mode !== 'play') return;
+    for (var i = 0; i < S.notes.length; i++) {
+      var n = S.notes[i];
+      if (n.midi === m && n.state === 'holding') { endHold(n, curT()); break; }
+    }
+  }
+  function endHold(n, tRel) {
+    n.state = 'done';
+    if (n.mic) n.hold = 1;
+    else {
+      var from = Math.max(n.pressT, n.start), to = Math.min(tRel + 0.08, n.end);
+      n.hold = Math.max(0, Math.min(1, (to - from) / (n.end - n.start)));
+      if (n.hold < 0.5) S.combo = 0;
+    }
+    settle(n);
+  }
+  function miss(n) { n.state = 'missed'; S.combo = 0; pop(n.midi, 'Miss', T.miss); settle(n); }
+
+  function advance(dt) {
+    if (S.mode !== 'play' && S.mode !== 'demo') return;
+    var nt = S.t + dt, k, n, first = null;
+    S.waiting = false;
+    if (S.mode === 'play' && S.wait) {
+      for (k = 0; k < S.notes.length; k++) if (S.notes[k].state === 'pending') { first = S.notes[k]; break; }
+      if (first && nt >= first.start) { nt = first.start; S.waiting = true; }
+    }
+    S.t = nt; S.lastNow = performance.now();
+    var dead = BASE.good * scale() + (S.micOn ? (parseFloat(el.delay.value) || 0) / 1000 : 0);
+    for (k = 0; k < S.notes.length; k++) {
+      n = S.notes[k];
+      if (S.mode === 'demo') {
+        if (n.state === 'pending' && S.t >= n.start) { n.state = 'holding'; S.down[n.midi] = true; toneOn('d' + n.midi + '_' + k, n.midi); n.v = 'd' + n.midi + '_' + k; }
+        else if (n.state === 'holding' && S.t >= n.end) { n.state = 'done'; S.down[n.midi] = false; toneOff(n.v); }
+      } else {
+        if (n.state === 'holding' && S.t >= n.end) endHold(n, n.end);
+        else if (n.state === 'pending' && !S.wait && S.t > n.start + dead) miss(n);
+      }
+    }
+    if (S.mode === 'demo' && S.t > S.lastEnd + 0.8) { stop(false); setStatus('Done. Press Play when you are ready.'); return; }
+    if (S.mode === 'play') {
+      var all = true;
+      for (k = 0; k < S.notes.length; k++) if (S.notes[k].state !== 'done' && S.notes[k].state !== 'missed') { all = false; break; }
+      if (all) { S.endTimer += dt; if (S.endTimer > 0.6) finish(); } else S.endTimer = 0;
+    }
+  }
+
+  function finish() {
+    var N = S.notes.length, c = { perfect: 0, great: 0, good: 0, miss: 0 }, hs = 0, hits = 0, offs = [], micRun = false;
+    S.notes.forEach(function (n) {
+      if (n.rating) { c[n.rating]++; hits++; hs += n.hold; if (n.mic) micRun = true; if (n.off !== null && n.off !== undefined) offs.push(n.off); } else c.miss++;
+    });
+    var acc = Math.max(0, S.sum / N * 100 - Math.min(15, S.strays));
+    var grade = acc >= 95 ? 'S' : acc >= 88 ? 'A' : acc >= 75 ? 'B' : acc >= 60 ? 'C' : 'D';
+    var gc = { S: T.accent, A: T.perfect, B: T.great, C: T.good, D: T.miss }[grade];
+    var holdAvg = hits ? hs / hits * 100 : 0;
+    var avgOff = offs.length ? offs.reduce(function (a, b) { return a + b; }, 0) / offs.length * 1000 : 0;
+    var timing = S.wait ? 'not scored' : (Math.abs(avgOff) < 10 ? 'centered' : Math.round(Math.abs(avgOff)) + ' ms ' + (avgOff > 0 ? 'late' : 'early'));
+    var tip;
+    if (c.miss > N * 0.2) tip = 'Several notes were missed. Try 50% tempo, or turn on Wait for me to learn the order first.';
+    else if (!micRun && holdAvg < 85) tip = 'Many notes were released early. Keep each key down until its bar ends.';
+    else if (!S.wait && Math.abs(avgOff) >= 30) tip = 'You play ' + (avgOff > 0 ? 'late' : 'early') + ' on average. Aim to press as the bar touches the amber line.' + (micRun ? ' If this looks wrong for every run, adjust Mic delay.' : '');
+    else if (S.strays > 3) tip = 'You pressed keys when no note was due ' + S.strays + ' times. Slow down and watch the line.';
+    else if (S.wait || el.speed.value !== '1') tip = 'Solid. Next step: 100% tempo with Wait for me off.';
+    else tip = 'Clean run at full tempo.';
+    var b = readBest();
+    if (!S.wait && (b === null || isNaN(b) || acc > b)) store.set(bestKey(), String(acc));
+    el.result.innerHTML =
+      '<div class="grade" style="color:' + gc + '">' + grade + '</div>' +
+      '<div class="acc">' + acc.toFixed(1) + '% accuracy</div>' +
+      '<div class="badge">' + (S.wait ? 'Practice run (wait mode): timing is not scored' : 'Graded run') + (el.speed.value !== '1' ? ' at ' + Math.round(parseFloat(el.speed.value) * 100) + '% tempo' : '') + (micRun ? ' · microphone judging is approximate and hold length is not scored' : '') + '</div>' +
+      '<dl class="rgrid">' +
+      '<div><dt>Perfect</dt><dd>' + c.perfect + '</dd></div><div><dt>Great</dt><dd>' + c.great + '</dd></div>' +
+      '<div><dt>Good</dt><dd>' + c.good + '</dd></div><div><dt>Missed</dt><dd>' + c.miss + '</dd></div>' +
+      '<div><dt>Held to end</dt><dd>' + (micRun ? 'n/a' : holdAvg.toFixed(0) + '%') + '</dd></div><div><dt>Timing</dt><dd>' + timing + '</dd></div>' +
+      '<div><dt>Wrong presses</dt><dd>' + S.strays + '</dd></div><div><dt>Best combo</dt><dd>' + S.maxCombo + '</dd></div></dl>' +
+      '<p class="tip">' + tip + '</p>' +
+      '<div class="row"><button class="btn primary" id="again" type="button">Play again</button><button class="btn" id="closeRes" type="button">Close</button></div>';
+    $('again').addEventListener('click', function () { start('play'); });
+    $('closeRes').addEventListener('click', function () { stop(false); });
+    S.mode = 'done'; releaseAll(); el.overlay.hidden = false; setButtons(); updateStats(); setStatus('Run finished.');
+  }
+
+  /* ---------- drawing ---------- */
+  function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+  function shade(hex, f) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    return 'rgb(' + Math.round(r * f) + ',' + Math.round(g * f) + ',' + Math.round(b * f) + ')';
+  }
+  function draw() {
+    var W = S.W, H = S.H, hitY = S.hitY, pps = S.pps, t = S.t, k, i, n;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = T.panel; ctx.fillRect(0, 0, W, H);
+
+    for (i = 0; i < S.keys.length; i++) {
+      k = S.keys[i]; if (k.black) continue;
+      if (S.laneBy[k.midi] || true) {
+        if (((k.midi % 12) + 12) % 12 === 0) { ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fillRect(k.x, 0, k.w, hitY); }
+      }
+      ctx.strokeStyle = T.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(k.x) + 0.5, 0); ctx.lineTo(Math.round(k.x) + 0.5, hitY); ctx.stroke();
+    }
+    var tTop = t + hitY / pps, tBot = t - KH / pps, bs = S.spb;
+    for (i = Math.ceil(tBot / bs); i <= Math.floor(tTop / bs); i++) {
+      var by = hitY - (i * bs - t) * pps, strong = (((i % S.bpb) + S.bpb) % S.bpb) === 0;
+      ctx.strokeStyle = strong ? 'rgba(154,166,184,0.34)' : 'rgba(154,166,184,0.10)';
+      ctx.beginPath(); ctx.moveTo(0, Math.round(by) + 0.5); ctx.lineTo(W, Math.round(by) + 0.5); ctx.stroke();
+    }
+
+    for (i = 0; i < S.notes.length; i++) {
+      n = S.notes[i]; if (n.state === 'done') continue;
+      var yb = hitY - (n.start - t) * pps, yt = hitY - (n.end - t) * pps;
+      if (n.state === 'holding') yb = hitY;
+      if (yt > hitY || yb < 0 || yb - yt < 1) continue;
+      var key = S.keyBy[n.midi]; if (!key) continue;
+      var h = Math.max(yb - yt, 12), top = yb - h, x = key.black ? key.x : key.x + 2, w = key.black ? key.w : key.w - 4;
+      var col = S.laneBy[n.midi].color;
+      ctx.save();
+      if (n.state === 'missed') { ctx.globalAlpha = 0.28; ctx.fillStyle = T.muted; }
+      else { ctx.fillStyle = key.black ? shade(col, 0.72) : col; if (n.state === 'holding') { ctx.shadowColor = col; ctx.shadowBlur = 18; } }
+      rr(x, top, w, h, Math.min(6, w / 2)); ctx.fill();
+      if (n.state !== 'missed' && key.black) { ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; rr(x + 0.5, top + 0.5, w - 1, h - 1, Math.min(6, w / 2)); ctx.stroke(); }
+      ctx.restore();
+      if (h >= 22 && w >= 20 && n.state !== 'missed') {
+        ctx.fillStyle = '#10141c'; ctx.font = '600 ' + (w < 26 ? 9 : 11) + 'px ' + FONT; ctx.textAlign = 'center';
+        ctx.fillText(n.name, x + w / 2, Math.min(yb, hitY) - 6);
+      }
+    }
+    ctx.fillStyle = T.accent; ctx.fillRect(0, hitY - 1.5, W, 3);
+
+    /* keyboard */
+    for (i = 0; i < S.keys.length; i++) {
+      k = S.keys[i]; if (k.black) continue;
+      var on = S.down[k.midi], lane = S.laneBy[k.midi];
+      ctx.fillStyle = on ? (lane ? lane.color : T.accent) : '#e8ebf0';
+      ctx.fillRect(k.x + 0.5, hitY, k.w - 1, KH);
+      if (lane && !on) { ctx.fillStyle = lane.color; ctx.globalAlpha = 0.9; ctx.fillRect(k.x + 0.5, hitY + KH - 7, k.w - 1, 7); ctx.globalAlpha = 1; }
+      if (k.w >= 22 && (((k.midi % 12) + 12) % 12 === 0 || lane)) {
+        ctx.fillStyle = '#3b4556'; ctx.font = '600 10px ' + FONT; ctx.textAlign = 'center';
+        ctx.fillText(lane && lane.label ? lane.label : nameOf(k.midi), k.x + k.w / 2, hitY + KH - 14);
+      }
+    }
+    for (i = 0; i < S.keys.length; i++) {
+      k = S.keys[i]; if (!k.black) continue;
+      var on2 = S.down[k.midi], lane2 = S.laneBy[k.midi];
+      ctx.fillStyle = on2 ? (lane2 ? lane2.color : T.accent) : '#141922';
+      ctx.fillRect(k.x, hitY, k.w, KH * 0.6);
+      if (lane2 && !on2) { ctx.fillStyle = lane2.color; ctx.fillRect(k.x, hitY + KH * 0.6 - 5, k.w, 5); }
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, hitY, W, 2);
+
+    var now = performance.now();
+    S.pops = S.pops.filter(function (p) { return now - p.born < 750; });
+    S.pops.forEach(function (p) {
+      var kk = S.keyBy[p.midi], age = (now - p.born) / 750; if (!kk) return;
+      ctx.globalAlpha = 1 - age; ctx.fillStyle = p.color; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'center';
+      var px = Math.max(48, Math.min(W - 48, kk.x + kk.w / 2));
+      ctx.fillText(p.text, px, hitY - 14 - age * 34); ctx.globalAlpha = 1;
+    });
+    ctx.textAlign = 'center';
+    if (S.mode === 'play' && t < 0) { ctx.fillStyle = T.text; ctx.globalAlpha = 0.85; ctx.font = '700 72px ' + FONT; ctx.fillText(String(Math.min(3, Math.ceil(-t))), W / 2, H * 0.36); ctx.globalAlpha = 1; }
+    ctx.font = '600 14px ' + FONT; ctx.fillStyle = T.accent;
+    if (S.waiting) {
+      var pend = S.notes.filter(function (q) { return q.state === 'pending' && Math.abs(q.start - S.t) < 0.001; }).map(function (q) { return q.name; });
+      ctx.fillText('Waiting: ' + pend.join(' + '), W / 2, 26);
+    }
+    if (S.mode === 'demo') ctx.fillText('Listening', W / 2, 26);
+    if (S.micOn) { ctx.textAlign = 'left'; ctx.fillStyle = T.perfect; ctx.font = '600 12px ' + FONT; ctx.fillText('Mic on', 10, 20); }
+  }
+
+  var lastFrame = 0;
+  function frame(ts) {
+    var dt = lastFrame ? Math.min(0.05, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
+    micTick(ts); advance(dt); draw(); requestAnimationFrame(frame);
+  }
+
+  /* ---------- inputs: keyboard, pointer, MIDI ---------- */
+  function typing(t) { return t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT'); }
+  window.addEventListener('keydown', function (e) {
+    if (typing(e.target) && e.key !== 'Escape') return;
+    if (e.key === 'Escape') { if (S.mode !== 'idle') stop(false); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var m = S.keyMap[e.code]; if (m === undefined) return;
+    e.preventDefault(); if (e.repeat) return; press(m, { src: 'key' });
+  });
+  window.addEventListener('keyup', function (e) {
+    var m = S.keyMap[e.code]; if (m !== undefined && !typing(e.target)) release(m, 'key');
+  });
+  window.addEventListener('blur', function () { if (S.mode !== 'demo') Object.keys(S.down).forEach(function (m) { release(+m, 'key'); release(+m, 'ptr'); }); });
+
+  function keyAt(x, y) {
+    var i, k;
+    if (y < S.hitY) return null;
+    for (i = 0; i < S.keys.length; i++) { k = S.keys[i]; if (k.black && x >= k.x && x < k.x + k.w && y < S.hitY + KH * 0.6) return k.midi; }
+    for (i = 0; i < S.keys.length; i++) { k = S.keys[i]; if (!k.black && x >= k.x && x < k.x + k.w) return k.midi; }
+    return null;
+  }
+  function pt(e) { var r = el.cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  el.cv.addEventListener('pointerdown', function (e) {
+    var p = pt(e), m = keyAt(p.x, p.y); if (m === null) return;
+    e.preventDefault(); try { el.cv.setPointerCapture(e.pointerId); } catch (er) {}
+    S.ptr[e.pointerId] = m; press(m, { src: 'ptr' });
+  });
+  el.cv.addEventListener('pointermove', function (e) {
+    if (S.ptr[e.pointerId] === undefined) return;
+    var p = pt(e), m = keyAt(p.x, p.y), old = S.ptr[e.pointerId];
+    if (m !== null && m !== old) { release(old, 'ptr'); S.ptr[e.pointerId] = m; press(m, { src: 'ptr' }); }
+  });
+  function pup(e) { var m = S.ptr[e.pointerId]; if (m !== undefined) { release(m, 'ptr'); delete S.ptr[e.pointerId]; } }
+  el.cv.addEventListener('pointerup', pup); el.cv.addEventListener('pointercancel', pup);
+
+  function midiMsg(e) {
+    var d = e.data, cmd = d[0] & 0xf0, note = d[1], vel = d[2];
+    if (cmd === 0x90 && vel > 0) press(note, { src: 'midi' });
+    else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) release(note, 'midi');
+  }
+  function connectMidi() {
+    if (!navigator.requestMIDIAccess) { setStatus('This browser has no Web MIDI. Use Chrome or Edge on a computer (Firefox needs an add-on, Safari has none). The microphone and on-screen keys still work.'); return; }
+    navigator.requestMIDIAccess().then(function (acc) {
+      var bind = function () {
+        var names = [];
+        acc.inputs.forEach(function (inp) { inp.onmidimessage = midiMsg; names.push(inp.name || 'MIDI input'); });
+        el.midi.classList.toggle('on', names.length > 0);
+        setStatus(names.length ? 'MIDI connected: ' + names.join(', ') + '. If your piano makes its own sound, untick "Play sound from this page".' : 'No MIDI keyboard found. Connect it by USB, then press the button again.');
+      };
+      bind(); acc.onstatechange = bind;
+    }).catch(function () { setStatus('MIDI access was blocked. Allow it in the browser prompt or site settings, then try again.'); });
+  }
+
+  /* ---------- microphone ---------- */
+  var an = null, fbuf = null, micStream = null, micSrc = null;
+  function peakDb(f, bh) {
+    var a = Math.max(1, Math.floor(f * 0.978 / bh)), b = Math.min(fbuf.length - 1, Math.ceil(f * 1.022 / bh)), mx = -200, i;
+    for (i = a; i <= b; i++) if (fbuf[i] > mx) mx = fbuf[i];
+    return mx;
+  }
+  /* How far the energy at f stands above the semitones on either side. Low notes use overtones 2 and 3 because their
+     fundamentals sit too close together to separate at this resolution. */
+  function standout(f, bh) {
+    var p = peakDb(f, bh);
+    if (p < -85) return 0;
+    return p - Math.max(peakDb(f * 1.0595, bh), peakDb(f / 1.0595, bh));
+  }
+  function laneScore(l, bh) {
+    var a = l.f0 < 120 ? 2 : 1, b = a + 1;
+    return Math.max(0, Math.min(standout(l.f0 * a, bh), standout(l.f0 * b, bh)));
+  }
+  function micTick(ts) {
+    if (!S.micOn || !an || S.mode === 'demo') return;
+    an.getFloatFrequencyData(fbuf);
+    var bh = ac.sampleRate / an.fftSize, thr = parseFloat(el.sens.value) || 12, T0 = ts / 1000;
+    S.lanes.forEach(function (l) {
+      var m = l.mic, sc = laneScore(l, bh), i, mn = 1e9;
+      m.h.push([T0, sc]);
+      while (m.h.length && T0 - m.h[0][0] > 0.3) m.h.shift();
+      for (i = 0; i < m.h.length; i++) if (m.h[i][1] < mn) mn = m.h[i][1];
+      var active = sc > thr;
+      if (active && m.h.length > 6 && sc - mn > 5 && T0 - m.last > 0.25) {
+        m.last = T0;
+        if (m.on) release(l.midi, 'mic');
+        m.on = true; m.offN = 0;
+        press(l.midi, { src: 'mic', t: curT() - (parseFloat(el.delay.value) || 0) / 1000 });
+      } else if (m.on) {
+        if (sc < thr - 3) { if (++m.offN >= 3) { m.on = false; release(l.midi, 'mic'); } } else m.offN = 0;
+      }
+    });
+  }
+  function startMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus('This browser cannot open the microphone here. Microphone access needs a secure page (https), which GitHub Pages provides.'); return; }
+    ensureAudio();
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+      micStream = stream; micSrc = ac.createMediaStreamSource(stream);
+      an = ac.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; an.minDecibels = -120; an.maxDecibels = 0;
+      micSrc.connect(an); fbuf = new Float32Array(an.frequencyBinCount);
+      S.micOn = true; allTonesOff();
+      el.mic.textContent = 'Stop microphone'; el.mic.classList.add('on'); el.micCtl.hidden = false; el.micCtl2.hidden = false;
+      setStatus('Microphone on. Keys on the keyboard light up when the page hears a note from the song. Play one at a time to check it, then raise or lower Mic sensitivity. Sound from this page is muted so it cannot be heard by the mic.');
+    }).catch(function () { setStatus('Microphone access was blocked. Allow it in the browser prompt or site settings, then try again.'); });
+  }
+  function stopMic() {
+    S.micOn = false;
+    if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); });
+    try { if (micSrc) micSrc.disconnect(); } catch (e) {}
+    micStream = null; micSrc = null; an = null;
+    S.lanes.forEach(function (l) { if (l.mic.on) release(l.midi, 'mic'); l.mic = { h: [], on: false, offN: 0, last: 0 }; });
+    el.mic.textContent = 'Use microphone'; el.mic.classList.remove('on'); el.micCtl.hidden = true; el.micCtl2.hidden = true;
+    setStatus('Microphone off.');
+  }
+
+  /* ---------- wiring ---------- */
+  el.play.addEventListener('click', function () { if (S.mode === 'play') stop(false); else start('play'); });
+  el.listen.addEventListener('click', function () { if (S.mode === 'demo') stop(false); else start('demo'); });
+  el.song.addEventListener('change', function () { el.song.blur(); loadSong(); });
+  el.speed.addEventListener('change', function () { el.speed.blur(); loadSong(); });
+  el.midi.addEventListener('click', connectMidi);
+  el.mic.addEventListener('click', function () { if (S.micOn) stopMic(); else startMic(); });
+  el.apply.addEventListener('click', function () {
+    var bpm = Math.max(20, Math.min(240, parseFloat(el.bpm.value) || 90)), bpb = Math.max(1, Math.min(12, parseInt(el.bpb.value, 10) || 4));
+    var p = parseSong(el.text.value);
+    if (p.error) { el.err.textContent = p.error; return; }
+    el.err.textContent = '';
+    var id = el.song.value, builtin = SONGS.some(function (s) { return s.id === id; });
+    if (builtin) { overrides[id] = { bpm: bpm, bpb: bpb, text: el.text.value }; store.set('keyfall2:songs', JSON.stringify(overrides)); }
+    else { custom = { id: 'custom', title: 'Your song', bpm: bpm, bpb: bpb, text: el.text.value, warn: '' }; store.set('keyfall2:custom', JSON.stringify(custom)); }
+    refreshSelect(builtin ? id : 'custom'); loadSong();
+    setStatus('Song updated. Press Listen to hear it, then Play.');
+  });
+  el.reset.addEventListener('click', function () {
+    var id = el.song.value; delete overrides[id]; store.set('keyfall2:songs', JSON.stringify(overrides)); loadSong();
+  });
+  var newBtn = document.createElement('button');
+  newBtn.className = 'btn'; newBtn.type = 'button'; newBtn.textContent = 'Save as new song';
+  newBtn.addEventListener('click', function () {
+    var bpm = Math.max(20, Math.min(240, parseFloat(el.bpm.value) || 90)), bpb = Math.max(1, Math.min(12, parseInt(el.bpb.value, 10) || 4));
+    var p = parseSong(el.text.value);
+    if (p.error) { el.err.textContent = p.error; return; }
+    el.err.textContent = '';
+    custom = { id: 'custom', title: 'Your song', bpm: bpm, bpb: bpb, text: el.text.value, warn: '' };
+    store.set('keyfall2:custom', JSON.stringify(custom)); refreshSelect('custom'); loadSong();
+  });
+  el.reset.parentNode.appendChild(newBtn);
+  window.addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(el.stage);
+
+  refreshSelect('moon'); fit(); loadSong(); requestAnimationFrame(frame);
+
+  window.__keyfall = { S: S, parseSong: parseSong, press: press, release: release, start: start };
+})();
+</script>
+</body>
+</html>
